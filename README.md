@@ -19,12 +19,14 @@ Abre `index.html` en cualquier navegador moderno. No requiere instalación ni co
 |---|---|---|
 | Mover carta | Click o arrastrar | — |
 | Deshacer | Botón **↩ Deshacer** | `Ctrl+Z` |
+| Pista | Botón **? Pista** | — |
 | Nueva partida | Botón **Nueva partida** | — |
 
 ## Características
 
 - Arrastrar y soltar con ratón y pantalla táctil (ghost card visible sobre el dedo).
 - Click inteligente: intenta primero enviar la carta a la fundación y luego a la mejor columna disponible.
+- **Sistema de pistas:** resalta la carta a mover (borde amarillo animado) y su destino (borde verde punteado) durante 2,5 segundos. La pista sigue esta prioridad: mover a fundación → revelar carta boca abajo → mover del descarte → cualquier movimiento válido → sacar del mazo.
 - Autocompletado cuando todas las cartas están boca arriba y el mazo está vacío.
 - Historial de deshacer de hasta 50 jugadas.
 - Contador de movimientos y cronómetro en tiempo real.
@@ -33,7 +35,7 @@ Abre `index.html` en cualquier navegador moderno. No requiere instalación ni co
 ## Estructura
 
 ```
-index.html   # Todo el juego: HTML + CSS + JavaScript (~845 líneas)
+index.html   # Todo el juego: HTML + CSS + JavaScript (~920 líneas)
 ```
 
 No hay build steps, bundlers ni frameworks. El archivo es completamente autónomo.

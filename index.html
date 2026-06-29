@@ -78,6 +78,33 @@
     #undo-btn:hover { background: rgba(255,255,255,0.25); }
     #undo-btn:disabled { opacity: 0.4; cursor: default; }
 
+    #hint-btn {
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.3);
+      padding: 8px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+    #hint-btn:hover { background: rgba(255,255,255,0.25); }
+
+    @keyframes hint-bounce {
+      0%, 100% { box-shadow: 0 0 0 3px #ffe066, 1px 2px 6px rgba(0,0,0,0.4); transform: scale(1); }
+      50%       { box-shadow: 0 0 0 6px rgba(255,224,102,0.5), 1px 4px 10px rgba(0,0,0,0.4); transform: scale(1.06); }
+    }
+    .hint-from {
+      animation: hint-bounce 0.65s ease-in-out infinite;
+      position: relative;
+      z-index: 200;
+    }
+    .hint-to {
+      outline: 3px dashed #7affb2 !important;
+      border-color: #7affb2 !important;
+    }
+
     .short-text { display: none; }
 
     #game {
@@ -260,6 +287,7 @@
       .short-text { display: inline; }
       #btn-new { padding: 7px 10px; font-size: 0.82rem; }
       #undo-btn { padding: 7px 9px; font-size: 0.82rem; }
+      #hint-btn { padding: 7px 9px; font-size: 0.82rem; }
 
       #game { padding: 6px 4px; }
       #top-row { gap: 4px; margin-bottom: 6px; }
@@ -300,6 +328,10 @@
     <button id="undo-btn" disabled>
       <span class="full-text">↩ Deshacer</span>
       <span class="short-text">↩</span>
+    </button>
+    <button id="hint-btn">
+      <span class="full-text">? Pista</span>
+      <span class="short-text">?</span>
     </button>
     <button id="btn-new">
       <span class="full-text">Nueva partida</span>
@@ -727,6 +759,7 @@ function buildCardEl(card) {
 }
 
 function render() {
+  clearHintHighlights();
   renderStock();
   renderWaste();
   renderFoundations();
@@ -830,6 +863,105 @@ function renderTableaux() {
   }
 }
 
+// ─── Hint ─────────────────────────────────────────────────────────
+let hintTimeout = null;
+
+function clearHintHighlights() {
+  document.querySelectorAll('.hint-from, .hint-to').forEach(el => el.classList.remove('hint-from', 'hint-to'));
+  if (hintTimeout) { clearTimeout(hintTimeout); hintTimeout = null; }
+}
+
+function findHint() {
+  const wasteCard = waste.length ? waste[waste.length - 1] : null;
+
+  // 1. Any top card → foundation
+  if (wasteCard) {
+    const fi = correctFoundation(wasteCard);
+    if (canPlaceOnFoundation(wasteCard, fi))
+      return { fromType: 'waste', fromCardIdx: waste.length - 1, toType: 'foundation', toIdx: fi };
+  }
+  for (let i = 0; i < 7; i++) {
+    const t = tableaux[i];
+    if (!t.length) continue;
+    const card = t[t.length - 1];
+    if (!card.faceUp) continue;
+    const fi = correctFoundation(card);
+    if (canPlaceOnFoundation(card, fi))
+      return { fromType: 'tableau', fromCol: i, fromCardIdx: t.length - 1, toType: 'foundation', toIdx: fi };
+  }
+
+  // 2. Tableau move that reveals a face-down card
+  for (let i = 0; i < 7; i++) {
+    const t = tableaux[i];
+    const firstFaceUp = t.findIndex(c => c.faceUp);
+    if (firstFaceUp <= 0) continue;
+    const cards = t.slice(firstFaceUp);
+    for (let j = 0; j < 7; j++) {
+      if (i === j) continue;
+      if (canPlaceOnTableau(cards[0], j))
+        return { fromType: 'tableau', fromCol: i, fromCardIdx: firstFaceUp, toType: 'tableau', toIdx: j };
+    }
+  }
+
+  // 3. Waste → tableau
+  if (wasteCard) {
+    for (let j = 0; j < 7; j++) {
+      if (canPlaceOnTableau(wasteCard, j))
+        return { fromType: 'waste', fromCardIdx: waste.length - 1, toType: 'tableau', toIdx: j };
+    }
+  }
+
+  // 4. Any tableau sequence → another column
+  for (let i = 0; i < 7; i++) {
+    const t = tableaux[i];
+    const firstFaceUp = t.findIndex(c => c.faceUp);
+    if (firstFaceUp < 0) continue;
+    for (let k = firstFaceUp; k < t.length; k++) {
+      for (let j = 0; j < 7; j++) {
+        if (i === j) continue;
+        if (canPlaceOnTableau(t[k], j))
+          return { fromType: 'tableau', fromCol: i, fromCardIdx: k, toType: 'tableau', toIdx: j };
+      }
+    }
+  }
+
+  // 5. Draw from stock
+  if (stock.length || waste.length)
+    return { fromType: 'stock', toType: 'stock' };
+
+  return null;
+}
+
+function showHint() {
+  clearHintHighlights();
+  const hint = findHint();
+  if (!hint) return;
+
+  let fromEl = null, toEl = null;
+
+  if (hint.fromType === 'stock') {
+    fromEl = document.getElementById(stock.length ? 'stock' : 'waste');
+  } else if (hint.fromType === 'waste') {
+    const cards = document.getElementById('waste').querySelectorAll('.card');
+    fromEl = cards[cards.length - 1] || null;
+  } else if (hint.fromType === 'tableau') {
+    const cards = document.getElementById(`t${hint.fromCol}`).querySelectorAll('.card');
+    fromEl = cards[hint.fromCardIdx] || null;
+  }
+
+  if (hint.toType === 'foundation') {
+    toEl = document.getElementById(`f${hint.toIdx}`);
+  } else if (hint.toType === 'tableau') {
+    const col = document.getElementById(`t${hint.toIdx}`);
+    const cards = col.querySelectorAll('.card');
+    toEl = cards.length ? cards[cards.length - 1] : (col.querySelector('.card-slot') || col);
+  }
+
+  if (fromEl) fromEl.classList.add('hint-from');
+  if (toEl) toEl.classList.add('hint-to');
+  hintTimeout = setTimeout(clearHintHighlights, 2500);
+}
+
 // ─── Keyboard ─────────────────────────────────────────────────────
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
@@ -838,6 +970,7 @@ document.addEventListener('keydown', e => {
 // ─── Init ─────────────────────────────────────────────────────────
 document.getElementById('btn-new').addEventListener('click', newGame);
 document.getElementById('undo-btn').addEventListener('click', undo);
+document.getElementById('hint-btn').addEventListener('click', showHint);
 newGame();
 </script>
 </body>
